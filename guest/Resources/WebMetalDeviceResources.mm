@@ -102,6 +102,12 @@ id<MTLDepthStencilState> NewDepthStencilState(WebMetalDevice *device, SEL _cmd, 
     return MTLSizeAndAlign{sa.size, sa.align};
 }
 
+// -[AGXA10FamilyDevice newTextureLayoutWithDescriptor:isHeapOrBufferBacked:].
+- (id)newTextureLayoutWithDescriptor:(MTLTextureDescriptor *)descriptor isHeapOrBufferBacked:(BOOL)heapOrBufferBacked
+{
+    return webmetal::NewTextureLayout(self, _cmd, descriptor, heapOrBufferBacked);
+}
+
 // -[AGXA10FamilyDevice newDepthStencilStateWithDescriptor:].
 - (id<MTLDepthStencilState>)newDepthStencilStateWithDescriptor:(MTLDepthStencilDescriptor *)descriptor
 {
