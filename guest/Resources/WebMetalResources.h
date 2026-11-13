@@ -77,6 +77,17 @@ uint64_t PageSize();
 bool SuballocatorServes(uint64_t length, uint64_t options);
 bool SuballocationDisabled();
 
+// _res.info.resourceSize of a buffer or texture the sub-allocator places. Each has a kernel resource of its own, made
+// with the primary buffer's as its parent (flag 0x800 and the primary's resource id: -[IOGPUMetalBuffer
+// initWithPrimaryBuffer:...], -[IOGPUMetalTexture initWithBuffer:...isStrideTexture:NO]).
+// IOGPUResource::newResourceWithParentResourceID gives it the parent's resident size
+// (+0x78, stored), which IOGPUDevice::new_resource returns as its resident size
+// ( through). The plugin's sub-allocations take the ordinary path, whose primaries
+// are dedicated buffers of 0x20000 bytes, a page multiple and so their resident size
+// (IOGPUResource::newResourceWithOptions rounds the system memory size up to the page). The pinned
+// path, whose primary has the caller's parent length, is reachable only through initializers the plugin answers LOUD.
+constexpr uint64_t kSuballocatedResourceSize = 0x20000;
+
 // The device's connection, and the device's live-allocation total (currentAllocatedSize).
 Connection *DeviceConnection(WebMetalDevice *device);
 void DeviceAddAllocation(WebMetalDevice *device, int64_t bytes);
