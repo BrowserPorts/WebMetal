@@ -72,15 +72,13 @@ id<MTLDepthStencilState> NewDepthStencilState(WebMetalDevice *device, SEL _cmd, 
 }
 
 // -[AGXA10FamilyDevice newTextureWithBytesNoCopy:length:descriptor:deallocator:] wraps caller
-// memory whose bytes are the texture's in the A10X layout (AGX::TextureGen2: twiddled blocks for most textures). The
-// host has no reader for that layout (it refuses CreateTextureNoCopy), so no texture can be made over the memory.
+// memory whose bytes are the texture's in the A10X layout (AGX::TextureGen2: twiddled blocks for most textures).
 - (id<MTLTexture>)newTextureWithBytesNoCopy:(void *)bytes
                                      length:(NSUInteger)length
                                  descriptor:(MTLTextureDescriptor *)descriptor
                                 deallocator:(void (^)(void *pointer, NSUInteger length))deallocator
 {
-    WMLoudMethod(self, _cmd, "the texel layout the A10X driver gives a texture's bytes (AGX::TextureGen2, mostly "
-                             "twiddled blocks) has no reader at the host, which refuses CreateTextureNoCopy");
+    return webmetal::NewNoCopyTexture(self, _cmd, bytes, length, descriptor, deallocator);
 }
 
 // -[AGXA10FamilyDevice newHeapWithDescriptor:]: an AGXA10FamilySparseHeap for
