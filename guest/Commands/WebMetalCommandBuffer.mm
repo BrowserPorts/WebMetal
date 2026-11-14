@@ -113,13 +113,12 @@ void PendingRelease::bound(const std::vector<uint64_t> &handles, Connection *con
 // level forms return at once, as do -getTextureAccessCounters:... and
 // -resetTextureAccessCounters:...; the copies between buffers and textures, the buffer and texture fills
 // and -generateMipmapsForTexture: run as blit or render kicks that list their arguments as their values decide
-// (WebMetalBlitListing.mm). Every other use is untraced: the binds the driver lists at draw and dispatch time by masks
-// of the bound pipeline's compiled program, which come from its compiler
-// (shader compiler service); the indirect dispatch's buffer, listed only while the threadgroup fits the pipeline
-//; and the copies between textures by slices and levels
+// (WebMetalBlitListing.mm), the copies between textures by slices and levels among them
 // (-copyFromTexture:sourceSlice:sourceLevel:toTexture:destinationSlice:destinationLevel:sliceCount:levelCount:,
-//, which -copyFromTexture:toTexture: reaches through), whose region lists are not read
-// yet.
+//, which -copyFromTexture:toTexture: reaches through). Every other use is untraced: the
+// binds the driver lists at draw and dispatch time by masks of the bound pipeline's compiled program (render
+//), which come from its compiler (shader compiler service); and the indirect dispatch's
+// buffer, listed only while the threadgroup fits the pipeline.
 Listing listingOf(id self, SEL cmd)
 {
     static const std::vector<SEL> render = {
@@ -169,6 +168,8 @@ Listing listingOf(id self, SEL cmd)
                       destinationLevel:destinationOrigin:),
         @selector(copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toTexture:destinationSlice:
                       destinationLevel:destinationOrigin:options:),
+        @selector(copyFromTexture:sourceSlice:sourceLevel:toTexture:destinationSlice:destinationLevel:sliceCount:
+                      levelCount:),
         @selector(fillBuffer:range:value:),
         @selector(fillBuffer:range:pattern4:),
         @selector(fillTexture:level:slice:region:bytes:length:),
