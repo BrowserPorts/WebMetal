@@ -43,6 +43,9 @@ pub struct FormatInfo {
     pub planes_without_surface: u32,
     /// +0x58, +0x59
     pub plane_bytes: [u8; 2],
+    /// (+0x3c & 0x3) != 0: `-[AGXA10FamilyBlitContext generateMipmapsForTexture:]` makes the levels of the format
+    ///.
+    pub mipmap_generation: bool,
 }
 
 /// `AGX::G9::TextureFormatTable::chooseTextureFormatOBJC`. Never fails; unsupported formats return the
