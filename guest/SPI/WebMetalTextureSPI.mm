@@ -7,7 +7,7 @@
 // The class adopts the driver's protocols; these categories implement the driver selectors they declare.
 #pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
 
-@implementation WebMetalTexture (WebMetalSPI)
+@implementation AGXA10FamilyTexture (WebMetalSPI)
 
 // -[AGXA10FamilyTexture compressionFeedback]: the constant 4.
 - (NSInteger)compressionFeedback
