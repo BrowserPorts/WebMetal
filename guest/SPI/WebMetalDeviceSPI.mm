@@ -1,6 +1,7 @@
 // The device's SPI answers (AGXA10XDevice and AGXA10FamilyDevice on 21H461).
 
 #import "WebMetalSPI.h"
+#import "../Resources/WebMetalCounterSampleBuffer.h"
 
 #import <objc/runtime.h>
 
@@ -30,89 +31,23 @@ NSString *metalString(id self, SEL _cmd, const char *symbol)
     return *address;
 }
 
-// AGXMTLCounterSampleBuffer's refusals: an NSError of MTLCounterErrorDomain with the description as
-// NSLocalizedDescriptionKey (none when the description is nil), autoreleased.
-NSError *counterError(NSInteger code, NSString *description)
-{
-    NSDictionary *info = description ? [NSDictionary dictionaryWithObject:description forKey:NSLocalizedDescriptionKey]
-                                     : nil;
-    return [[NSError alloc] initWithDomain:MTLCounterErrorDomain code:code userInfo:info];
-}
-
-const char kCounterSampleStorage[] =
-    "AGXMTLCounterSampleBuffer keeps its samples in an AGXBuffer that -[AGXBuffer initCounterSampleBufferWithDevice:"
-    "length:options:] creates unsub-allocated with the AGX resource argument 0x10 at +0x5c of the creation "
-    "arguments. With it the AGX kernel extension counts the kernel resource against 1024 such resources per system and "
-    "32 per device (AGXResource's initializer, and) and resolves the "
-    "passes' sample locations to its 8-byte samples, into which the GPU writes timestamps at stage "
-    "boundaries. The plugin does not define AGXMTLCounterSampleBuffer, and the host writes no GPU timestamps: WebGPU's "
-    "timestamp queries are optional and count in a time base of their own, the A10X's in mach_absolute_time's "
-    "(-sampleTimestamps:gpuTimestamp:)";
-
-// -[AGXMTLCounterSampleBuffer initWithDevice:length:label:options:error:]: clears *error,
-// refuses a length outside 1 to 32768 bytes and one that is not a multiple of 8 (MTLCounterSampleBufferErrorInvalid
-// with the driver's descriptions), then makes the sample storage.
-id newCounterSampleBuffer(id self, SEL _cmd, uint64_t length, NSError *__autoreleasing *error)
-{
-    if (error)
-        *error = nil;
-    if (length - 1 >= 0x8000 || (length & 7)) {
-        NSString *refusal =
-            length - 1 >= 0x8000
-                ? [NSString stringWithFormat:@"Invalid sample buffer length: %llu B. Expected range: %zu -> %u",
-                                             static_cast<unsigned long long>(length), size_t(8), 32768u]
-                : [NSString stringWithFormat:@"Invalid sample buffer length: %llu B. Length must be aligned to %zu B",
-                                             static_cast<unsigned long long>(length), size_t(8)];
-        if (error)
-            *error = counterError(MTLCounterSampleBufferErrorInvalid, refusal);
-        return nil;
-    }
-    WMLoudMethod(self, _cmd, kCounterSampleStorage);
-}
-
 }  // namespace
 
 @implementation AGXA10FamilyDevice (WebMetalSPI)
 
-// -[AGXA10FamilyDevice newCounterSampleBufferWithDescriptor:error:] through
-// -[AGXMTLCounterSampleBuffer initWithDevice:descriptor:error:]: clears *error and refuses a counter set
-// that does not hold exactly one counter, one not named MTLCommonCounterSetTimestamp and a counter not named
-// MTLCommonCounterTimestamp (MTLCounterSampleBufferErrorInvalid with the driver's descriptions); otherwise it makes a
-// buffer of sampleCount 8-byte samples with the descriptor's label and storage mode.
+// -[AGXA10FamilyDevice newCounterSampleBufferWithDescriptor:error:]: a new
+// AGXMTLCounterSampleBuffer from the descriptor (WebMetalCounterSampleBuffer.mm).
 - (id<MTLCounterSampleBuffer>)newCounterSampleBufferWithDescriptor:(MTLCounterSampleBufferDescriptor *)descriptor
                                                              error:(NSError *__autoreleasing *)error
 {
-    if (error)
-        *error = nil;
-    NSString *refusal = nil;
-    if (descriptor.counterSet.counters.count != 1) {
-        refusal = @"Invalid counter set size. Expecting 1 counter";
-    } else {
-        NSString *expectedSet = metalString(self, _cmd, "MTLCommonCounterSetTimestamp");
-        NSString *foundSet = descriptor.counterSet.name;
-        NSString *expectedCounter = metalString(self, _cmd, "MTLCommonCounterTimestamp");
-        if (![foundSet isEqualToString:expectedSet]) {
-            refusal = [NSString stringWithFormat:@"Invalid counter set name. Expecting: %@. Found: %@", expectedSet,
-                                                 foundSet];
-        } else {
-            NSString *foundCounter = descriptor.counterSet.counters[0].name;
-            if (![foundCounter isEqualToString:expectedCounter])
-                refusal = [NSString stringWithFormat:@"Invalid counter name. Expecting: %@. Found: %@",
-                                                     expectedCounter, foundCounter];
-            else
-                return newCounterSampleBuffer(self, _cmd, uint64_t(descriptor.sampleCount) << 3, error);
-        }
-    }
-    if (error)
-        *error = counterError(MTLCounterSampleBufferErrorInvalid, refusal);
-    return nil;
+    return [[AGXMTLCounterSampleBuffer alloc] initWithDevice:self descriptor:descriptor error:error];
 }
 
-// -[AGXA10FamilyDevice newCounterSampleBufferWithLength:label:error:]: the length form of the
-// initializer with options 0.
+// -[AGXA10FamilyDevice newCounterSampleBufferWithLength:label:error:]: the length form with
+// options 0.
 - (id)newCounterSampleBufferWithLength:(NSUInteger)length label:(NSString *)label error:(NSError *__autoreleasing *)error
 {
-    return newCounterSampleBuffer(self, _cmd, length, error);
+    return [[AGXMTLCounterSampleBuffer alloc] initWithDevice:self length:length label:label options:0 error:error];
 }
 
 // -[AGXA10FamilyDevice vendorName]: the constant string "Apple".
