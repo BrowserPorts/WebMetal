@@ -6,7 +6,7 @@
 // value breaks a rule of the format (a nil handle where none is allowed, a length constraint, an invalid string,
 // an oversized record); the caller must then report the failure, never send a substitute.
 //
-// Schema SHA-256: 766c726c006d8ed8c3269015a2245e398f1505f13584c538216bd93441555898
+// Schema SHA-256: 086c5a0d987c5fbd8d7a16773fcc74e9c58891742d39d34baa631c5c941be6a4
 
 #pragma once
 
@@ -344,7 +344,7 @@ template <class T>
 struct Reply;
 
 
-constexpr std::array<uint8_t, 32> kSchemaHash = {0x76, 0x6c, 0x72, 0x6c, 0x00, 0x6d, 0x8e, 0xd8, 0xc3, 0x26, 0x90, 0x15, 0xa2, 0x24, 0x5e, 0x39, 0x8f, 0x15, 0x05, 0xf1, 0x35, 0x84, 0xc5, 0x38, 0x21, 0x6b, 0xd9, 0x34, 0x41, 0x55, 0x58, 0x98};
+constexpr std::array<uint8_t, 32> kSchemaHash = {0x08, 0x6c, 0x5a, 0x0d, 0x98, 0x7c, 0x5f, 0xbd, 0x8d, 0x7a, 0x16, 0x77, 0x3f, 0xcc, 0x74, 0xe9, 0xc5, 0x88, 0x91, 0x74, 0x2d, 0x39, 0xd3, 0x4b, 0xaa, 0x63, 0x1c, 0x5c, 0x94, 0x1b, 0xe6, 0xa4};
 
 namespace opcode {
 constexpr uint16_t kOpen = 0x0001;
@@ -4273,11 +4273,10 @@ inline bool decodeReply(const uint8_t* data, size_t size, Reply<CreateIndirectCo
 }
 
 // 0x022a control record. Count a buffer the guest made as counter sample storage, as the AGX kernel extension counts
-// a kernel resource made with AGX resource argument 0x10 (AGXResource's initializer,
-// through): counted is false, and the buffer stays uncounted, when 1024 buffers of the executor's
-// tasks are counted already. A counted buffer stops counting when it is released or its task exits (AGXResource's
-// release from its device, which IOGPUDevice::delete_resource calls). The limit of 32 per device
-// is the guest's.
+// a kernel resource made with AGX resource argument 0x10 (AGXResource's initializer, through): counted is false, and
+// the buffer stays uncounted, when 1024 buffers of the executor's tasks are counted already. A counted buffer stops
+// counting when it is released or its task exits (AGXResource's release from its device, which
+// IOGPUDevice::delete_resource calls). The limit of 32 per device is the guest's.
 struct CountCounterSampleBuffer {
     static constexpr uint16_t kOpcode = 0x022a;
     uint64_t buffer = 0;  // wire type `Buffer`.
@@ -12477,11 +12476,10 @@ inline bool decodeFields(Reader& r, CommandBufferCompleted& v) {
 // 0x7005 event record. The GPU work of one encoder of the command buffer has finished, and its writes to CPU-visible
 // memory are in guest memory: the host submits each encoder's work on its own and posts this once that submission's
 // work is done. The A10X kernel stamps the resources an encoder lists with the GPU channel stamp of that encoder's
-// work (IOGPUResource's stamp), so a resource's -isComplete follows its encoders,
-// not its command buffer. encoder is the handle of the encoder's Begin record (a parallel render encoder's, for the
-// work of its sub-encoders). Posted in encoder order, before the command buffer's CommandBufferCompleted; an encoder
-// the command buffer did not run (it failed or stopped at a timed-out wait earlier) gets none, and
-// CommandBufferCompleted ends them all.
+// work (IOGPUResource's stamp), so a resource's -isComplete follows its encoders, not its command buffer. encoder is
+// the handle of the encoder's Begin record (a parallel render encoder's, for the work of its sub-encoders). Posted
+// in encoder order, before the command buffer's CommandBufferCompleted; an encoder the command buffer did not run
+// (it failed or stopped at a timed-out wait earlier) gets none, and CommandBufferCompleted ends them all.
 struct EncoderCompleted {
     static constexpr uint16_t kOpcode = 0x7005;
     uint64_t commandBuffer = 0;  // wire type `CommandBuffer`.
@@ -12499,11 +12497,10 @@ inline bool decodeFields(Reader& r, EncoderCompleted& v) {
 // 0x7006 event record. The host has passed the first `waits` event waits (EncodeWaitForEvent and
 // EncodeWaitForEventTimeout records, in stream order) of the command buffer and goes on processing the commands
 // after them. The A10X kernel processes a queue's kernel commands in order and stays at a wait until it is passed (a
-// wait on a shared event sleeps until the event reaches the value, IOGPUCommandQueue::processKernelCommand
-//; a wait on an MTLEvent until a signal of the value has been
-// processed), so it stamps the resources of the encoders after a wait only then (the AGX kick,
-// kernel command 0x10000). Posted once per passed wait, before the EncoderCompleted of any
-// encoder after it; a wait that times out gets none.
+// wait on a shared event sleeps until the event reaches the value, IOGPUCommandQueue::processKernelCommand; a wait
+// on an MTLEvent until a signal of the value has been processed), so it stamps the resources of the encoders after a
+// wait only then (the AGX kick, kernel command 0x10000). Posted once per passed wait, before the EncoderCompleted of
+// any encoder after it; a wait that times out gets none.
 struct EventWaitPassed {
     static constexpr uint16_t kOpcode = 0x7006;
     uint64_t commandBuffer = 0;  // wire type `CommandBuffer`.
