@@ -14,7 +14,7 @@ dependencies = [
 [[package]]
 name = "airwgsl"
 version = "0.1.0"
-source = "git+https://github.com/BrowserPorts/AirWgsl?rev=8dc0da5acb091beda089f2b0f46ed4d436d077c9#8dc0da5acb091beda089f2b0f46ed4d436d077c9"
+source = "git+https://github.com/BrowserPorts/AirWgsl?rev=36c7de1a3f3f95dda9825f3e6971f6f0163e9f6c#36c7de1a3f3f95dda9825f3e6971f6f0163e9f6c"
 
 [[package]]
 name = "bindgen"
