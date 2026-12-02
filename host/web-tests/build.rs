@@ -79,6 +79,11 @@ fn generate(name: &str, text: &str, tests: &std::path::Path) -> String {
             body.push_str("#[allow(dead_code)]\n");
             continue;
         }
+        if marked && line.starts_with("#[ignore") {
+            marked = false;
+            body.push('\n');
+            continue;
+        }
         if marked && line.starts_with("#[cfg_attr(not(webmetal_reference), ignore") {
             body.push('\n');
             continue;

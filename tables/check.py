@@ -119,6 +119,8 @@ def main():
     if chk.skipped:
         print("SKIPPED %d measurement citations: no measurement records supplied (--measurements or "
               "WEBMETAL_MEASUREMENTS)" % chk.skipped)
+    if chk.unverified:
+        print("UNVERIFIED %d target citations: no target root supplied" % chk.unverified)
     print("%d citations checked, %d failures" % (chk.checked, len(chk.errors)))
     return 1 if chk.errors else 0
 

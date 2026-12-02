@@ -20,7 +20,7 @@ webmetal-wire = { path = "../wire" }
 #
 #     [patch."https://github.com/BrowserPorts/AirWgsl"]
 #     airwgsl = { path = "/path/to/AirWgsl" }
-airwgsl = { git = "https://github.com/BrowserPorts/AirWgsl", rev = "36c7de1a3f3f95dda9825f3e6971f6f0163e9f6c" }
+airwgsl = { git = "https://github.com/BrowserPorts/AirWgsl", rev = "6a4e897c42888e9b057952520e40f6c7b356c253" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The wasm-bindgen crate and the wasm-bindgen CLI that post-processes the module must be the same version.

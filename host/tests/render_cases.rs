@@ -2359,10 +2359,11 @@ fn format_render() {
         };
         let target = match h.texture(texture_descriptor(value as u64, 8, 4, STORAGE_PRIVATE, usage::RENDER_TARGET)) {
             Ok(t) => t,
-            Err(f) => {
-                skipped.push(format!("{metal}: the texture is refused on this host: {}", f.message));
+            Err(f) if f.status == webmetal_wire::status::HOST_UNSUPPORTED => {
+                skipped.push(format!("{metal}: unsupported on this host: {}", f.message));
                 continue;
             }
+            Err(f) => panic!("{metal}: unexpected texture creation failure ({}): {}", f.status, f.message),
         };
         let p = h.pipeline(h.pipeline_of("fmt_fullscreen_vertex", Some(fragment), value as u64)).unwrap();
         let (values, _) = h.buffer(&input);

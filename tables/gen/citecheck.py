@@ -58,8 +58,8 @@ class Checker:
         if not isinstance(c, dict):
             self.fail(where, "citation is not a table")
             return
-        self.checked += 1
         if "sdk" in c:
+            self.checked += 1
             doc = specdoc.sdk_document("sdk", self.sources, c["sdk"])
             if "quote" in c:
                 if not doc.quote_in(None, c["quote"]):
@@ -74,6 +74,7 @@ class Checker:
             if self.measures is None:
                 self.skipped += 1
                 return
+            self.checked += 1
             m = self.measures.get(c["measure"])
             if m is None:
                 self.fail(where, "unknown measurement %s" % c["measure"])
@@ -90,6 +91,7 @@ class Checker:
             if self.root is None:
                 self.unverified += 1
                 return
+            self.checked += 1
             path = os.path.join(self.root, c["file"])
             if not os.path.exists(path):
                 self.fail(where, "target file missing: %s" % c["file"])
@@ -98,6 +100,7 @@ class Checker:
             if "quote" in c and not doc.quote_in(None, c["quote"]):
                 self.fail(where, "quote not found in target %s: %r" % (c["file"], c["quote"]))
             return
+        self.checked += 1
         src = c.get("src")
         if src not in self.sources:
             self.fail(where, "unknown source %r" % src)

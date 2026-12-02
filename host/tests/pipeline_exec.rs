@@ -468,10 +468,13 @@ fn a_compiled_render_pipeline_draws_through_the_render_encoder() {
     use pipeline_common::render_descriptor;
     let h = Harness::new();
     let lib = reference_library();
-    if render_predicted(&h, &lib, "pip_simple_vertex", Some("pip_simple_fragment"), RGBA8_UNORM) != status::OK {
-        eprintln!("{}: pip_simple_vertex and pip_simple_fragment do not compile; nothing to draw", h.name());
-        return;
-    }
+    let pred = render_predicted(&h, &lib, "pip_simple_vertex", Some("pip_simple_fragment"), RGBA8_UNORM);
+    assert_eq!(
+        pred,
+        status::OK,
+        "{}: pip_simple_vertex and pip_simple_fragment must compile (predicted status {pred})",
+        h.name()
+    );
     let vertex = h.function(&lib["pip_simple_vertex"].bitcode, "pip_simple_vertex", 1);
     let fragment = h.function(&lib["pip_simple_fragment"].bitcode, "pip_simple_fragment", 2);
     let p = h.handle();
@@ -535,10 +538,13 @@ fn the_compiler_s_framebuffer_fetch_plan_draws_metal_s_result() {
     use pipeline_common::render_descriptor;
     let h = Harness::new();
     let lib = reference_library();
-    if render_predicted(&h, &lib, "rnd_vertex_triangles", Some("rnd_fragment_fetch"), R32_UINT) != status::OK {
-        eprintln!("{}: rnd_fragment_fetch does not compile; nothing to draw", h.name());
-        return;
-    }
+    let pred = render_predicted(&h, &lib, "rnd_vertex_triangles", Some("rnd_fragment_fetch"), R32_UINT);
+    assert_eq!(
+        pred,
+        status::OK,
+        "{}: rnd_vertex_triangles and rnd_fragment_fetch must compile (predicted status {pred})",
+        h.name()
+    );
     let vertex = h.function(&lib["rnd_vertex_triangles"].bitcode, "rnd_vertex_triangles", 1);
     let fragment = h.function(&lib["rnd_fragment_fetch"].bitcode, "rnd_fragment_fetch", 2);
     let p = h.handle();
@@ -632,6 +638,8 @@ fn every_reference_stage_function_creates_or_fails_loudly() {
     }
     h.assert_no_errors();
     eprintln!("{}: reference vertex and fragment functions by creation status: {counts:?}", h.name());
+    let ok_count = counts.get(&status::OK).copied().unwrap_or(0);
+    assert!(ok_count > 0, "{}: expected at least one reference stage function to compile, got {counts:?}", h.name());
 }
 
 // The generated corpus ------------------------------------------------------------------------------------------------
@@ -641,12 +649,13 @@ fn every_reference_stage_function_creates_or_fails_loudly() {
 /// executor; every `WEBMETAL_CORPUS_STRIDE`-th of those that compile (default 16) is also run, once through each
 /// pipeline, with equal inputs. Progress goes to standard error every 100 kernels.
 #[test]
+#[ignore = "WEBMETAL_CORPUS is not set: the generated shader corpus is not supplied"]
 fn generated_corpus_kernels_create_as_the_compiler_decides_and_cached_runs_equal_fresh_ones() {
     use airwgsl::air::{Role, Slot};
-    let Some(root) = std::env::var_os("WEBMETAL_CORPUS").map(std::path::PathBuf::from) else {
-        eprintln!("generated corpus not run: WEBMETAL_CORPUS is unset");
-        return;
-    };
+    let root = std::path::PathBuf::from(
+        std::env::var_os("WEBMETAL_CORPUS")
+            .expect("WEBMETAL_CORPUS is not set: point it at AirWgsl's generated corpus build"),
+    );
     let version = std::env::var("WEBMETAL_CORPUS_VERSION").unwrap_or_else(|_| "3.1".into());
     let stride: usize = std::env::var("WEBMETAL_CORPUS_STRIDE").ok().and_then(|s| s.parse().ok()).unwrap_or(16).max(1);
     let sample: usize = std::env::var("WEBMETAL_CORPUS_SAMPLE").ok().and_then(|s| s.parse().ok()).unwrap_or(1).max(1);
