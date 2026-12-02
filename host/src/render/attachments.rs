@@ -422,6 +422,9 @@ impl<A: Api> Targets<A> {
         features: HostFeatures,
     ) -> Result<Targets<A>> {
         // Descriptor fields the A10X does not have or the render path does not act on.
+        if !d.binary_archives.is_empty() {
+            return Err(RenderError::unimplemented("MTLRenderPassDescriptor.binaryArchives is not implemented"));
+        }
         if !d.sample_positions.is_empty() {
             return Err(RenderError::host(
                 "custom-sample-positions: setSamplePositions:count: on the pass; WebGPU mandates the standard sample \
@@ -581,15 +584,28 @@ impl<A: Api> Targets<A> {
                  renderTargetHeight passes are not emulated)",
             )
         })?;
+        let sample_count = samples.unwrap_or(1);
+        if d.default_raster_sample_count != 0 && d.default_raster_sample_count != u64::from(sample_count) {
+            return Err(RenderError::unimplemented(format!(
+                "defaultRasterSampleCount {} differs from attachment sample count {sample_count}",
+                d.default_raster_sample_count
+            )));
+        }
+        if d.default_color_sample_count != 0 && d.default_color_sample_count != u64::from(sample_count) {
+            return Err(RenderError::unimplemented(format!(
+                "defaultColorSampleCount {} differs from attachment sample count {sample_count}",
+                d.default_color_sample_count
+            )));
+        }
         if (d.render_target_width != 0 && d.render_target_width != u64::from(width))
             || (d.render_target_height != 0 && d.render_target_height != u64::from(height))
         {
             return Err(RenderError::unimplemented(format!(
-                "renderTargetWidth/Height {}x{} smaller than the {width}x{height} attachments",
+                "renderTargetWidth/Height {}x{} differs from the {width}x{height} attachments",
                 d.render_target_width, d.render_target_height
             )));
         }
-        Ok(Targets { colors, depth_stencil, width, height, sample_count: samples.unwrap_or(1) })
+        Ok(Targets { colors, depth_stencil, width, height, sample_count })
     }
 
     fn depth_stencil(

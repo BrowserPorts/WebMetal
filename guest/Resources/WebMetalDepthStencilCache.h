@@ -19,7 +19,7 @@ namespace webmetal {
 struct DepthStencilCache {
     struct Entry {
         uint32_t loadStoreNeeds = 0;  // the map value's needs word, copied into the state
-        id __strong state = nil;      // the cache's reference: the driver never removes an entry
+        id __weak state = nil;        // weak so the cache does not retain-cycle the device
     };
     os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
     std::map<std::pair<uint64_t, std::string>, Entry> states;

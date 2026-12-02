@@ -517,9 +517,10 @@ impl<A: Api, E: Embedder> Core<A, E> {
             | Request::SetGPUPriorityOffset(_)
             | Request::SetBackgroundGPUPriority(_)
             | Request::SetBackgroundGPUPriorityOffset(_) => {
-                // The BOOL these return on 21H461 is not measured.
+                // Guest command queues handle priority locally (guest/SPI/WebMetalQueueSPI.mm);
+                // WebGPU queues expose no GPU priority control.
                 return reply(failure::unimplemented(format!(
-                    "{}: the value the A10X driver returns is not established",
+                    "{}: WebGPU queues have no GPU priority control",
                     failure::record_methods(op)
                 )));
             }

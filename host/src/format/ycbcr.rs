@@ -80,13 +80,23 @@ pub fn plane_rows(
     if height == 0 {
         return Ok(Vec::new());
     }
-    let needed = (height - 1) * plane.bytes_per_row + row;
+    let needed = (height - 1)
+        .checked_mul(plane.bytes_per_row)
+        .and_then(|n| n.checked_add(row))
+        .ok_or(PlaneError::OutOfPlane { needed: u64::MAX, size: plane.size })?;
     if needed > plane.size {
         return Err(PlaneError::OutOfPlane { needed, size: plane.size });
     }
-    Ok((0..height)
-        .map(|y| plane.offset + y * plane.bytes_per_row..plane.offset + y * plane.bytes_per_row + row)
-        .collect())
+    let mut rows = Vec::with_capacity(height as usize);
+    for y in 0..height {
+        let start = y
+            .checked_mul(plane.bytes_per_row)
+            .and_then(|off| plane.offset.checked_add(off))
+            .ok_or(PlaneError::OutOfPlane { needed: u64::MAX, size: plane.size })?;
+        let end = start.checked_add(row).ok_or(PlaneError::OutOfPlane { needed: u64::MAX, size: plane.size })?;
+        rows.push(start..end);
+    }
+    Ok(rows)
 }
 
 #[cfg(test)]
@@ -100,6 +110,32 @@ mod tests {
         assert_eq!(Order422::LumaFirst.chroma(&row), vec![(20, 40), (60, 80)]);
         assert_eq!(Order422::ChromaFirst.luma(&row), vec![20, 40, 60, 80]);
         assert_eq!(Order422::ChromaFirst.chroma(&row), vec![(10, 30), (50, 70)]);
+    }
+
+    #[test]
+    fn plane_rows_checks_arithmetic_overflow() {
+        let p = SurfacePlane {
+            width: u64::MAX,
+            height: u64::MAX,
+            bytes_per_element: 1,
+            element_width: 1,
+            element_height: 1,
+            bytes_per_row: u64::MAX,
+            offset: 0,
+            size: u64::MAX,
+        };
+        assert!(matches!(plane_rows(&p, 1, 1, 2), Err(PlaneError::OutOfPlane { .. })));
+        let p2 = SurfacePlane {
+            width: 4,
+            height: 4,
+            bytes_per_element: 4,
+            element_width: 1,
+            element_height: 1,
+            bytes_per_row: 16,
+            offset: u64::MAX - 4,
+            size: 64,
+        };
+        assert!(matches!(plane_rows(&p2, 4, 4, 2), Err(PlaneError::OutOfPlane { .. })));
     }
 
     /// The luma of the reference cases: the harness's ideal values are `Y / 255` of the bytes in Metal's order, and the

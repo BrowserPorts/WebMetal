@@ -118,24 +118,66 @@ fn compare(value: u64) -> Result<CompareFunction, String> {
 
 /// The WebGPU dictionary of a Metal sampler descriptor, or why it has none.
 pub fn dictionary(d: &SamplerDescriptor, label: &str) -> Result<(idl::SamplerDescriptor, CompareFunction), String> {
-    if !d.normalized_coordinates {
+    let SamplerDescriptor {
+        border_color: _, // only active under ClampToBorderColor, which address_mode() refuses
+        border_color_spi: _,
+        compare_function,
+        custom_border_color_value_0,
+        custom_border_color_value_1,
+        custom_border_color_value_2,
+        custom_border_color_value_3,
+        force_resource_index,
+        force_seams_on_cubemap_filtering,
+        label: _,
+        lod_average,
+        lod_bias,
+        lod_max_clamp,
+        lod_min_clamp,
+        mag_filter,
+        max_anisotropy,
+        min_filter,
+        mip_filter,
+        normalized_coordinates,
+        pixel_format,
+        r_address_mode,
+        resource_index,
+        s_address_mode,
+        support_argument_buffers: _, // argument buffer binding itself is checked at pipeline creation
+        t_address_mode,
+    } = d;
+    if !*normalized_coordinates {
         return Err("unnormalized coordinates have no WebGPU sampler".into());
     }
-    if d.lod_average {
+    if *lod_average {
         return Err("LOD averaging has no WebGPU sampler".into());
     }
-    if d.lod_bias != 0.0 {
+    if *lod_bias != 0.0 {
         return Err("an LOD bias has no WebGPU sampler".into());
+    }
+    if *force_seams_on_cubemap_filtering {
+        return Err("forceSeamsOnCubemapFiltering has no WebGPU sampler".into());
+    }
+    if *force_resource_index || *resource_index != 0 {
+        return Err("explicit sampler resourceIndex is not implemented".into());
+    }
+    if *pixel_format != 0 {
+        return Err(format!("sampler pixelFormat {pixel_format} (SPI) is not implemented"));
+    }
+    if [*custom_border_color_value_0, *custom_border_color_value_1, *custom_border_color_value_2, *custom_border_color_value_3]
+        .iter()
+        .any(|&v| v != 0)
+    {
+        return Err("custom sampler border color (SPI) has no WebGPU sampler".into());
     }
     let mut w = idl::SamplerDescriptor::new();
     w.label = label.into();
-    w.address_mode_u = address_mode(d.s_address_mode)?;
-    w.address_mode_v = address_mode(d.t_address_mode)?;
-    w.address_mode_w = address_mode(d.r_address_mode)?;
-    w.min_filter = filter(d.min_filter)?;
-    w.mag_filter = filter(d.mag_filter)?;
-    let (mut min_lod, mut max_lod) = (d.lod_min_clamp, d.lod_max_clamp);
-    w.mipmap_filter = match d.mip_filter {
+    w.address_mode_u = address_mode(*s_address_mode)?;
+    w.address_mode_v = address_mode(*t_address_mode)?;
+    w.address_mode_w = address_mode(*r_address_mode)?;
+    w.min_filter = filter(*min_filter)?;
+    w.mag_filter = filter(*mag_filter)?;
+    let (mut min_lod, mut max_lod) = (*lod_min_clamp, *lod_max_clamp);
+    w.mipmap_filter = match *mip_filter {
         1 => MipmapFilterMode::Nearest,
         2 => MipmapFilterMode::Linear,
         // Sampling level 0 only: exact as a [0, 0] LOD clamp when the filter does not depend on whether the
@@ -152,18 +194,18 @@ pub fn dictionary(d: &SamplerDescriptor, label: &str) -> Result<(idl::SamplerDes
     }
     w.lod_min_clamp = Float32::new(min_lod).map_err(|e| format!("lodMinClamp: {e:?}"))?;
     w.lod_max_clamp = Float32::new(max_lod).map_err(|e| format!("lodMaxClamp: {e:?}"))?;
-    if !(1..=16).contains(&d.max_anisotropy) {
-        return Err(format!("a maximum anisotropy of {} has no WebGPU form", d.max_anisotropy));
+    if !(1..=16).contains(max_anisotropy) {
+        return Err(format!("a maximum anisotropy of {max_anisotropy} has no WebGPU form"));
     }
-    if d.max_anisotropy > 1
+    if *max_anisotropy > 1
         && (w.min_filter != FilterMode::Linear
             || w.mag_filter != FilterMode::Linear
             || w.mipmap_filter != MipmapFilterMode::Linear)
     {
         return Err("anisotropic filtering over a filter that is not linear has no WebGPU sampler".into());
     }
-    w.max_anisotropy = d.max_anisotropy as u16;
-    Ok((w, compare(d.compare_function)?))
+    w.max_anisotropy = *max_anisotropy as u16;
+    Ok((w, compare(*compare_function)?))
 }
 
 impl<A: Api, E: Embedder + 'static> ControlService<A, E> for StateServices {
@@ -277,5 +319,17 @@ mod tests {
         let mut d = metal_default();
         (d.mip_filter, d.lod_min_clamp, d.lod_max_clamp) = (1, 4.0, 2.0);
         assert!(dictionary(&d, "s").is_err(), "minimum LOD clamp above the maximum");
+        let mut d = metal_default();
+        d.force_seams_on_cubemap_filtering = true;
+        assert!(dictionary(&d, "s").is_err(), "forceSeamsOnCubemapFiltering");
+        let mut d = metal_default();
+        d.force_resource_index = true;
+        assert!(dictionary(&d, "s").is_err(), "forceResourceIndex");
+        let mut d = metal_default();
+        d.pixel_format = 70;
+        assert!(dictionary(&d, "s").is_err(), "sampler pixelFormat");
+        let mut d = metal_default();
+        d.custom_border_color_value_0 = 1;
+        assert!(dictionary(&d, "s").is_err(), "customBorderColorValue");
     }
 }

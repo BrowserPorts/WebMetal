@@ -132,7 +132,10 @@ NSString *RetainedLabel(ResourceState &state)
 // replaces the label under the lock, and the kernel resource takes the new label (the host, through SetLabel).
 void SetLabel(id self, SEL _cmd, ResourceState &state, NSString *label)
 {
-    if (state.label == label)
+    os_unfair_lock_lock(&state.labelLock);
+    const bool same = state.label == label;
+    os_unfair_lock_unlock(&state.labelLock);
+    if (same)
         return;
     NSString *copy = [label copy];
     os_unfair_lock_lock(&state.labelLock);

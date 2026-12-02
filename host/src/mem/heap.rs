@@ -67,27 +67,52 @@ impl Heap {
     /// A heap for `newHeapWithDescriptor:`.
     pub fn new(d: &HeapDescriptor) -> Result<Heap, MemError> {
         const CALL: &str = "-[MTLDevice newHeapWithDescriptor:]";
-        let kind = match d.r#type {
+        let HeapDescriptor {
+            cpu_cache_mode,
+            hazard_tracking_mode,
+            memory_pool_id,
+            pinned_gpu_address,
+            protection_options,
+            resource_options,
+            size,
+            sparse_page_access_counters_enabled: _, // only applies to MTLHeapTypeSparse, refused below (defaults to true in Metal.framework)
+            sparse_page_size: _, // only applies to MTLHeapTypeSparse, refused below
+            storage_mode,
+            r#type,
+        } = *d;
+        let kind = match r#type {
             0 => HeapType::Automatic,
             1 => HeapType::Placement,
             2 => return Err(MemError::undefined(CALL, "MTLHeapTypeSparse is not available on iOS (MTLHeap.h)")),
             t => return Err(MemError::undefined(CALL, format!("{t} is not an MTLHeapType value"))),
         };
-        let storage = StorageMode::from_value(d.storage_mode, CALL)?;
-        let cpu_cache = CpuCacheMode::from_value(d.cpu_cache_mode, CALL)?;
-        let hazard = HazardTrackingMode::from_value(d.hazard_tracking_mode, CALL)?;
+        if memory_pool_id != 0 {
+            return Err(MemError::unimplemented(format!("{CALL}: memoryPoolId {memory_pool_id} is not implemented")));
+        }
+        if pinned_gpu_address != 0 {
+            return Err(MemError::unimplemented(format!(
+                "{CALL}: pinnedGPUAddress {pinned_gpu_address:#x} is not implemented"
+            )));
+        }
+        if protection_options != 0 {
+            return Err(MemError::unimplemented(format!(
+                "{CALL}: protectionOptions {protection_options:#x} is not implemented"
+            )));
+        }
+        let storage = StorageMode::from_value(storage_mode, CALL)?;
+        let cpu_cache = CpuCacheMode::from_value(cpu_cache_mode, CALL)?;
+        let hazard = HazardTrackingMode::from_value(hazard_tracking_mode, CALL)?;
         // MTLHeapDescriptor.resourceOptions packs the same three modes; the descriptor carries both verbatim.
-        let packed = ResourceOptions::decode(d.resource_options, CALL)?;
+        let packed = ResourceOptions::decode(resource_options, CALL)?;
         if packed != (ResourceOptions { storage, cpu_cache, hazard_tracking: hazard }) {
             return Err(MemError::invalid(format!(
-                "heap descriptor resourceOptions {:#x} disagrees with its storage, CPU cache and hazard tracking modes",
-                d.resource_options
+                "heap descriptor resourceOptions {resource_options:#x} disagrees with its storage, CPU cache and hazard tracking modes"
             )));
         }
         if storage == StorageMode::Memoryless {
             return Err(MemError::undefined(CALL, "a heap with MTLStorageModeMemoryless"));
         }
-        if d.size == 0 {
+        if size == 0 {
             return Err(MemError::undefined(CALL, "a heap of size 0"));
         }
         Ok(Heap {
@@ -95,10 +120,22 @@ impl Heap {
             storage,
             cpu_cache,
             hazard_tracking: hazard.resolved(true),
-            requested_size: d.size,
+            requested_size: size,
             purgeable: Purgeable::NonVolatile,
             end: 0,
         })
+    }
+
+    /// Current bump high-water mark, for rolling back a failed buffer creation.
+    pub(crate) fn end(&self) -> u64 {
+        self.end
+    }
+
+    /// Roll back the most recent bump allocation if buffer creation failed before completion.
+    pub(crate) fn rollback_buffer(&mut self, prev_end: u64, alloc: HeapAllocation) {
+        if self.end == alloc.offset.saturating_add(alloc.size) {
+            self.end = prev_end;
+        }
     }
 
     /// `-[MTLHeap newBufferWithLength:options:]`: the allocation, or why it cannot be shown to succeed.
@@ -216,5 +253,34 @@ mod tests {
         let private = ResourceOptions::decode(0x20, "t").unwrap();
         assert!(matches!(placement.allocate_buffer(16, &private), Err(MemError::Undefined { .. })));
         assert!(placement.make_aliasable().is_err());
+
+        for mut bad in [
+            {
+                let mut x = descriptor(0, 4096, 2);
+                x.memory_pool_id = 1;
+                x
+            },
+            {
+                let mut x = descriptor(0, 4096, 2);
+                x.pinned_gpu_address = 0x1000;
+                x
+            },
+            {
+                let mut x = descriptor(0, 4096, 2);
+                x.protection_options = 1;
+                x
+            },
+        ] {
+            let _ = &mut bad;
+            assert!(matches!(Heap::new(&bad), Err(MemError::Unimplemented { .. })));
+        }
+
+        // Rollback restores bump pointer after a failed allocation.
+        let mut h = Heap::new(&descriptor(0, 4096, 2)).unwrap();
+        let prev = h.end();
+        let alloc = h.allocate_buffer(100, &private).unwrap();
+        assert!(h.end() > prev);
+        h.rollback_buffer(prev, alloc);
+        assert_eq!(h.end(), prev);
     }
 }

@@ -47,6 +47,9 @@ struct Face {
 
 Face face(MTLStencilDescriptor *s)
 {
+    if (!s)
+        return Face{MTLCompareFunctionAlways, MTLStencilOperationKeep, MTLStencilOperationKeep,
+                    MTLStencilOperationKeep, 0xffffffffu, 0xffffffffu};
     return Face{s.stencilCompareFunction, s.stencilFailureOperation, s.depthFailureOperation,
                 s.depthStencilPassOperation, s.readMask, s.writeMask};
 }
@@ -124,52 +127,67 @@ wire::StencilDescriptor wireFace(MTLStencilDescriptor *s)
 // state, so a state lives as long as its device and its handle stays registered.
 id<MTLDepthStencilState> NewDepthStencilState(AGXA10FamilyDevice *device, SEL _cmd, MTLDepthStencilDescriptor *d)
 {
-    DepthStencilCache &cache = DeviceDepthStencilStates(device);
-    os_unfair_lock_lock(&cache.lock);
     MTLStencilDescriptor *front = d.frontFaceStencil, *back = d.backFaceStencil;
     const Packed packed = pack(face(front), face(back), d.depthCompareFunction, d.isDepthWriteEnabled);
     NSString *label = d.label;
-    std::pair<uint64_t, std::string> key{packed.key, label ? std::string(label.UTF8String) : std::string()};
-    auto found = cache.states.find(key);
-    if (found != cache.states.end()) {
-        id state = found->second.state;
-        os_unfair_lock_unlock(&cache.lock);
-        return state;
-    }
-    AGXA10FamilyDepthStencilState *state = [[AGXA10FamilyDepthStencilState alloc] initWithDevice:device
-                                                                           depthStencilDescriptor:d];
-    state->_packed = packed.key;
-    state->_loadStoreNeeds = packed.loadStoreNeeds;
-    Connection *connection = DeviceConnection(device);
-    state->_handle = connection->NewHandle();
-    wire::CreateDepthStencilState request;
-    request.state = state->_handle;
-    wire::DepthStencilDescriptor &w = request.descriptor;
-    if (front) {
-        w.frontFaceStencil.present = true;
-        w.frontFaceStencil.value = wireFace(front);
-    }
-    if (back) {
-        w.backFaceStencil.present = true;
-        w.backFaceStencil.value = wireFace(back);
-    }
-    w.depthCompareFunction = d.depthCompareFunction;
-    w.depthWriteEnabled = d.isDepthWriteEnabled;
-    if (!wire::strFromNSString(label, w.label))
+    wire::Str wireLabel;
+    if (!wire::strFromNSString(label, wireLabel))
         WMLoudMethod(device, _cmd, "the label has no UTF-8 form, which the wire format carries");
-    wire::Reply<wire::CreateDepthStencilStateReply> reply;
-    connection->Call(device, _cmd, request, &reply);
-    if (!reply.ok)
-        WMLoudMethod(device, _cmd, "the host answered with a Metal error, which the A10X driver does not return here");
-    RegisterHandle(state, state->_handle);
-    cache.states.emplace(std::move(key), DepthStencilCache::Entry{packed.loadStoreNeeds, state});
-    os_unfair_lock_unlock(&cache.lock);
-    return state;
+    std::pair<uint64_t, std::string> key{
+        packed.key, wireLabel.present ? std::string(wireLabel.data, wireLabel.size) : std::string()};
+    DepthStencilCache &cache = DeviceDepthStencilStates(device);
+    os_unfair_lock_lock(&cache.lock);
+    @try {
+        auto found = cache.states.find(key);
+        if (found != cache.states.end()) {
+            id state = found->second.state;
+            if (state)
+                return state;
+        }
+        AGXA10FamilyDepthStencilState *state = [[AGXA10FamilyDepthStencilState alloc] initWithDevice:device
+                                                                               depthStencilDescriptor:d];
+        state->_packed = packed.key;
+        state->_loadStoreNeeds = packed.loadStoreNeeds;
+        Connection *connection = DeviceConnection(device);
+        const uint64_t handle = connection->NewHandle();
+        wire::CreateDepthStencilState request;
+        request.state = handle;
+        wire::DepthStencilDescriptor &w = request.descriptor;
+        if (front) {
+            w.frontFaceStencil.present = true;
+            w.frontFaceStencil.value = wireFace(front);
+        }
+        if (back) {
+            w.backFaceStencil.present = true;
+            w.backFaceStencil.value = wireFace(back);
+        }
+        w.depthCompareFunction = d.depthCompareFunction;
+        w.depthWriteEnabled = d.isDepthWriteEnabled;
+        w.label = std::move(wireLabel);
+        wire::Reply<wire::CreateDepthStencilStateReply> reply;
+        connection->Call(device, _cmd, request, &reply);
+        if (!reply.ok)
+            WMLoudMethod(device, _cmd, "the host answered with a Metal error, which the A10X driver does not return here");
+        state->_handle = handle;
+        RegisterHandle(state, state->_handle);
+        cache.states[std::move(key)] = DepthStencilCache::Entry{packed.loadStoreNeeds, state};
+        return state;
+    } @finally {
+        os_unfair_lock_unlock(&cache.lock);
+    }
 }
 
 }  // namespace webmetal
 
 @implementation AGXA10FamilyDepthStencilState
+
+- (void)dealloc
+{
+    if (_handle) {
+        webmetal::UnregisterHandle(self);
+        webmetal::ReleaseHandle(webmetal::DeviceConnection(static_cast<AGXA10FamilyDevice *>(self.device)), _handle);
+    }
+}
 
 // -[AGXA10FamilyDepthStencilState readsDepth] and the three below: bits 0-3 of the needs.
 - (BOOL)readsDepth

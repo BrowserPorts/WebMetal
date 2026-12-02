@@ -36,6 +36,7 @@ NSString *MTLStorageModeString(MTLStorageMode mode);
     pthread_mutex_t _mutex;             // IOGPUMetalHeap._mutex
     void *_contents;                    // the shared heap's bytes
     vm_size_t _ownedSize;
+    bool _allocated;                    // whether DeviceAddAllocation(+_size) ran
 }
 @end
 
@@ -163,6 +164,7 @@ AGXA10FamilyHeap *NewHeap(AGXA10FamilyDevice *device, SEL _cmd, MTLHeapDescripto
         WMLoudMethod(device, _cmd, "the host answered with a Metal error, which the A10X driver does not return here");
     heap->_resource.created = true;
     DeviceAddAllocation(device, static_cast<int64_t>(size));
+    heap->_allocated = true;
     return heap;
 }
 
@@ -178,7 +180,8 @@ uint64_t HeapHandle(AGXA10FamilyHeap *heap)
 - (void)dealloc
 {
     using namespace webmetal;
-    DeviceAddAllocation(_resource.device, -static_cast<int64_t>(_size));
+    if (_allocated)
+        DeviceAddAllocation(_resource.device, -static_cast<int64_t>(_size));
     ReleaseObject(_resource, "-[AGXA10FamilyHeap dealloc]");
     if (self.type == MTLHeapTypeAutomatic)
         MTLRangeAllocatorDestroy(&_allocator);
@@ -308,8 +311,7 @@ uint64_t HeapHandle(AGXA10FamilyHeap *heap)
     uint64_t at = offset;
     if (!webmetal::HeapSubResource(self, _cmd, length, 0x100, options, true, &at))
         return nil;
-    void *contents = webmetal::HeapContents(self, offset);
-    return webmetal::NewHeapBuffer(self, _cmd, length, options, _resource.options, offset, length, contents, true);
+    WMLoudMethod(self, _cmd, "placement heap buffers at an explicit offset are not implemented by the host");
 }
 
 // -[AGXA10FamilyHeap newTextureWithDescriptor:].

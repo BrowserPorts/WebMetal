@@ -1172,16 +1172,57 @@ impl<A: Api> Run<'_, A> {
 
             // Residency and hazard-tracking declarations. WebGPU makes every bound resource resident and orders
             // accesses itself; the resources these name reach a draw only through argument buffers, which the render
-            // path does not bind (an argument-buffer binding source is refused when the pipeline is made), so they
-            // change nothing the encoder records and no write is noted for them.
-            Command::RenderUseResource(_)
-            | Command::RenderUseResourceStages(_)
-            | Command::RenderUseResources(_)
-            | Command::RenderUseResourcesStages(_)
-            | Command::RenderUseHeap(_)
-            | Command::RenderUseHeapStages(_)
-            | Command::RenderUseHeaps(_)
-            | Command::RenderUseHeapsStages(_) => {}
+            // path does not bind (an argument-buffer binding source is refused when the pipeline is made), so validate
+            // usage and stage bitmasks here rather than ignoring arbitrary flags.
+            Command::RenderUseResource(r) => {
+                if r.usage & !7 != 0 {
+                    return Err(RenderError::undefined(
+                        "-[MTLRenderCommandEncoder useResource:usage:]",
+                        format!("unknown MTLResourceUsage bits {:#x}", r.usage),
+                    ));
+                }
+            }
+            Command::RenderUseResourceStages(r) => {
+                if r.usage & !7 != 0 || r.stages & !31 != 0 {
+                    return Err(RenderError::undefined(
+                        "-[MTLRenderCommandEncoder useResource:usage:stages:]",
+                        format!("unknown usage ({:#x}) or stages ({:#x}) bits", r.usage, r.stages),
+                    ));
+                }
+            }
+            Command::RenderUseResources(r) => {
+                if r.usage & !7 != 0 {
+                    return Err(RenderError::undefined(
+                        "-[MTLRenderCommandEncoder useResources:count:usage:]",
+                        format!("unknown MTLResourceUsage bits {:#x}", r.usage),
+                    ));
+                }
+            }
+            Command::RenderUseResourcesStages(r) => {
+                if r.usage & !7 != 0 || r.stages & !31 != 0 {
+                    return Err(RenderError::undefined(
+                        "-[MTLRenderCommandEncoder useResources:count:usage:stages:]",
+                        format!("unknown usage ({:#x}) or stages ({:#x}) bits", r.usage, r.stages),
+                    ));
+                }
+            }
+            Command::RenderUseHeap(_) | Command::RenderUseHeaps(_) => {}
+            Command::RenderUseHeapStages(r) => {
+                if r.stages & !31 != 0 {
+                    return Err(RenderError::undefined(
+                        "-[MTLRenderCommandEncoder useHeap:stages:]",
+                        format!("unknown MTLRenderStages bits {:#x}", r.stages),
+                    ));
+                }
+            }
+            Command::RenderUseHeapsStages(r) => {
+                if r.stages & !31 != 0 {
+                    return Err(RenderError::undefined(
+                        "-[MTLRenderCommandEncoder useHeaps:count:stages:]",
+                        format!("unknown MTLRenderStages bits {:#x}", r.stages),
+                    ));
+                }
+            }
 
             // The tessellation state is read by the scan, which makes each patch draw's job (crate::tess).
             Command::RenderSetTessellationFactorBuffer(_) | Command::RenderSetTessellationFactorScale(_) => {}

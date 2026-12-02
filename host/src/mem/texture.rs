@@ -540,15 +540,65 @@ impl<A: Api> Memory<A> {
         d: &TextureDescriptor,
         surface: Option<Rc<SurfacePlane>>,
     ) -> Result<Rc<Texture<A>>, MemError> {
-        let kind = TextureType::from_value(d.texture_type, call)?;
-        let storage = StorageMode::from_value(d.storage_mode, call)?;
-        let options = ResourceOptions::decode(d.resource_options, call)?;
-        if options.storage != storage || options.cpu_cache.value() != d.cpu_cache_mode {
+        let TextureDescriptor {
+            allow_gpu_optimized_contents: _, // layout hint
+            array_length,
+            color_space_conversion_matrix,
+            compression_footprint,
+            compression_mode,
+            compression_type,
+            cpu_cache_mode,
+            depth,
+            force_resource_index,
+            framebuffer_only: _, // usage hint
+            hazard_tracking_mode,
+            height,
+            is_drawable: _, // drawable hint
+            lossy_compression_mode,
+            mipmap_level_count,
+            pixel_format,
+            protection_options,
+            resource_index,
+            resource_options,
+            rotation,
+            sample_count,
+            sparse_surface_default_value,
+            storage_mode,
+            ref swizzle,
+            swizzle_key: _, // packed form of `swizzle`
+            texture_type,
+            texture_usage: _, // SPI mirror of `usage`
+            usage,
+            width,
+            write_swizzle_enabled,
+        } = *d;
+        for (nonzero, what) in [
+            (color_space_conversion_matrix != 0, "colorSpaceConversionMatrix"),
+            (compression_footprint != 0, "compressionFootprint"),
+            (compression_mode != 0, "compressionMode"),
+            (compression_type != 0, "compressionType"),
+            (lossy_compression_mode != 0, "lossyCompressionMode"),
+            (force_resource_index || resource_index != 0, "resourceIndex"),
+            (protection_options != 0, "protectionOptions"),
+            (rotation != 0, "rotation"),
+            (sparse_surface_default_value != 0, "sparseSurfaceDefaultValue"),
+        ] {
+            if nonzero {
+                return Err(MemError::unimplemented(format!("{call}: texture descriptor {what} is not implemented")));
+            }
+        }
+        let kind = TextureType::from_value(texture_type, call)?;
+        let storage = StorageMode::from_value(storage_mode, call)?;
+        let options = ResourceOptions::decode(resource_options, call)?;
+        if options.storage != storage
+            || options.cpu_cache.value() != cpu_cache_mode
+            || options.hazard_tracking != super::options::HazardTrackingMode::from_value(hazard_tracking_mode, call)?
+        {
             return Err(MemError::invalid(format!(
-                "{call}: texture descriptor resourceOptions {:#x} disagrees with its storage and CPU cache modes",
-                d.resource_options
+                "{call}: texture descriptor resourceOptions {resource_options:#x} disagrees with its storage, CPU cache or hazard tracking modes"
             )));
         }
+        let _ = (array_length, depth, height, mipmap_level_count, pixel_format, sample_count, swizzle, usage, width, write_swizzle_enabled);
         match kind {
             TextureType::TextureBuffer => {
                 return Err(MemError::undefined(call, "MTLTextureTypeTextureBuffer textures are made from a buffer"));

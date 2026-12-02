@@ -47,14 +47,14 @@ use crate::format::handling::{self, Resolution, Upload};
 use crate::format::webgpu::{HostFeatures, WebGpuFormat};
 use crate::gpu::{Api, GpuFuture};
 use webmetal_wire::{
-    BufferDidModifyRangeReply, Command, CountCounterSampleBufferReply, CreateBufferNoCopyReply, CreateBufferReply,
-    CreateBufferTextureReply, CreateBufferWithBytesReply, CreateHeapReply, CreateLinearTextureReply,
-    CreateTextureNoCopyReply, CreateTextureReply, CreateTextureViewLevelsSlicesReply,
-    CreateTextureViewLevelsSlicesResourceIndexReply, CreateTextureViewLevelsSlicesSwizzleReply,
-    CreateTextureViewLevelsSlicesSwizzleResourceIndexReply, CreateTextureViewReply,
-    CreateTextureViewResourceIndexReply, CreateTextureWithIOSurfaceReply, Failure, GetBytesReply, GetBytesSliceReply,
-    Handle, HeapCreateBufferReply, HeapCreateTextureReply, MakeAliasableReply, Region, ReplaceRegionReply,
-    ReplaceRegionSliceReply, Reply, Request, SetPurgeableState, SetPurgeableStateReply,
+    BufferAddDebugMarkerReply, BufferDidModifyRangeReply, BufferRemoveAllDebugMarkersReply, Command,
+    CountCounterSampleBufferReply, CreateBufferNoCopyReply, CreateBufferReply, CreateBufferTextureReply,
+    CreateBufferWithBytesReply, CreateHeapReply, CreateLinearTextureReply, CreateTextureNoCopyReply,
+    CreateTextureReply, CreateTextureViewLevelsSlicesReply, CreateTextureViewLevelsSlicesResourceIndexReply,
+    CreateTextureViewLevelsSlicesSwizzleReply, CreateTextureViewLevelsSlicesSwizzleResourceIndexReply,
+    CreateTextureViewReply, CreateTextureViewResourceIndexReply, CreateTextureWithIOSurfaceReply, Failure,
+    GetBytesReply, GetBytesSliceReply, Handle, HeapCreateBufferReply, HeapCreateTextureReply, MakeAliasableReply,
+    Region, ReplaceRegionReply, ReplaceRegionSliceReply, Reply, Request, SetPurgeableState, SetPurgeableStateReply,
     TextureLayoutCopyFromLinearBytesReply, TextureLayoutCopyFromTextureMemoryReply, opcode,
 };
 
@@ -513,6 +513,34 @@ impl<A: Api, E: Embedder + 'static> Control<A, E> {
                 }
                 return Ok(Served::Ready(ok!(BufferDidModifyRange, BufferDidModifyRangeReply)));
             }
+            Request::BufferAddDebugMarker(r) => {
+                // Debug markers have no GPU effect (MTLBuffer.h); validate the buffer and range.
+                let b = payload::<Buffer<A>>(objects, r.buffer).ok_or_else(|| missing(r.buffer))?;
+                if r.range.location.checked_add(r.range.length).is_none_or(|end| end > b.length) {
+                    return Err(MemError::undefined(
+                        "-[MTLBuffer addDebugMarker:range:]",
+                        "a range outside the buffer",
+                    ));
+                }
+                return Ok(Served::Ready(ok!(BufferAddDebugMarker, BufferAddDebugMarkerReply)));
+            }
+            Request::BufferRemoveAllDebugMarkers(r) => {
+                let _ = payload::<Buffer<A>>(objects, r.buffer).ok_or_else(|| missing(r.buffer))?;
+                return Ok(Served::Ready(ok!(BufferRemoveAllDebugMarkers, BufferRemoveAllDebugMarkersReply)));
+            }
+            Request::SetOwnerWithIdentity(r) => {
+                if payload::<Buffer<A>>(objects, r.resource).is_none()
+                    && payload::<Texture<A>>(objects, r.resource).is_none()
+                    && payload::<TextureView<A>>(objects, r.resource).is_none()
+                    && payload::<LinearTexture<A>>(objects, r.resource).is_none()
+                    && payload::<RefCell<Heap>>(objects, r.resource).is_none()
+                {
+                    return Err(missing(r.resource));
+                }
+                return Err(MemError::unimplemented(
+                    "-[MTLResource setOwnerWithIdentity:]: Darwin task_id_token memory accounting has no WebGPU equivalent",
+                ));
+            }
             other => {
                 return Err(MemError::invalid(format!("opcode {:#06x} is not a memory request", other.opcode())));
             }
@@ -651,6 +679,9 @@ impl<A: Api, E: Embedder + 'static> ControlService<A, E> for Control<A, E> {
             opcode::HEAP_CREATE_BUFFER,
             opcode::HEAP_CREATE_TEXTURE,
             opcode::BUFFER_DID_MODIFY_RANGE,
+            opcode::BUFFER_ADD_DEBUG_MARKER,
+            opcode::BUFFER_REMOVE_ALL_DEBUG_MARKERS,
+            opcode::SET_OWNER_WITH_IDENTITY,
             opcode::TEXTURE_LAYOUT_COPY_FROM_LINEAR_BYTES,
             opcode::TEXTURE_LAYOUT_COPY_FROM_TEXTURE_MEMORY,
             opcode::COUNT_COUNTER_SAMPLE_BUFFER,

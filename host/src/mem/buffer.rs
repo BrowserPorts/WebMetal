@@ -403,13 +403,32 @@ impl<A: Api> Memory<A> {
             return Err(MemError::undefined(call, "a buffer of length 0"));
         }
         let backing = self.backing_for(call, task, options.storage, contents.0)?;
-        let allocation = match heap {
-            Some(h) => Some((h.borrow_mut().allocate_buffer(length, &options)?, h.clone())),
-            None => None,
+        let (prev_end, allocation) = match heap {
+            Some(h) => {
+                let mut hb = h.borrow_mut();
+                let prev = hb.end();
+                let alloc = hb.allocate_buffer(length, &options)?;
+                (Some(prev), Some((alloc, h.clone())))
+            }
+            None => (None, None),
+        };
+        let rollback = || {
+            if let (Some(prev), Some((alloc, h))) = (prev_end, &allocation) {
+                h.borrow_mut().rollback_buffer(prev, *alloc);
+            }
         };
         let shadow = matches!(backing, Backing::Guest { .. }).then(|| Shadow::new(length, None));
-        let b = self.new_buffer(g, (length, options), allocation, backing, shadow, label(task, "buffer", handle))?;
-        self.first_upload(g, e, &b)?;
+        let b = match self.new_buffer(g, (length, options), allocation.clone(), backing, shadow, label(task, "buffer", handle)) {
+            Ok(b) => b,
+            Err(e) => {
+                rollback();
+                return Err(e);
+            }
+        };
+        if let Err(e) = self.first_upload(g, e, &b) {
+            rollback();
+            return Err(e);
+        }
         Ok(b)
     }
 
