@@ -174,7 +174,7 @@ version = "October 23, 2026"
 date = "2026-10-23"
 url = "https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf"
 sections = false
-sha256 = "1ef9b5528c7d008013ea1effbc4b449dc407dff684d038a602d9b7a6dac9eaa2"
+sha256 = "9480a8c27a94e9b5b3d164fe6b96f1739fef8730da8c4b6003d1e7fa826e5fce"
 kind = "pdf"
 
 # Header paths are relative to <SDK>/System/Library/Frameworks.
